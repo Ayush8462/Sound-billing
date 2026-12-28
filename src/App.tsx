@@ -81,7 +81,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-100 text-slate-900">
+    <div className="min-h-screen flex bg-slate-100 text-slate-900 print-layout-reset">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -92,7 +92,7 @@ export function App() {
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 print-layout-reset">
         {/* Mobile Header */}
         <header className="no-print lg:hidden bg-slate-900 text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -109,7 +109,7 @@ export function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto print-layout-reset">
           {activeTab === 'builder' && (
             <BillBuilder
               bill={draftBill}

@@ -157,24 +157,9 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
         </table>
       </div>
 
-      {/* Totals + Payment Info */}
+      {/* Totals + Notes */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
         <div className="space-y-3 text-xs">
-          {(profile.upiId || profile.bankDetails) && (
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-              <div className="font-bold text-slate-700 uppercase text-[11px] tracking-wider">
-                Payment Details
-              </div>
-              {profile.upiId && (
-                <p>
-                  <span className="font-semibold">UPI ID:</span> {profile.upiId}
-                </p>
-              )}
-              {profile.bankDetails && <p className="text-slate-600">{profile.bankDetails}</p>}
-              <p className="text-slate-500">Preferred / Mode: {bill.paymentMode}</p>
-            </div>
-          )}
-
           {bill.notes && (
             <div>
               <div className="font-bold text-slate-700 text-[11px] uppercase tracking-wider mb-0.5">
@@ -295,8 +280,8 @@ export const InvoicePreview: React.FC<InvoicePreviewProps> = ({
           )}
         </div>
         <div className="text-right pt-6">
-          <div className="border-t border-slate-400 inline-block w-40 pt-1 font-semibold text-slate-700">
-            For {profile.businessName}
+          <div className="inline-block w-40 pt-1 font-semibold text-slate-700">
+           {profile.businessName}
           </div>
           <div className="text-[10px] text-slate-400">Authorized Signatory</div>
         </div>

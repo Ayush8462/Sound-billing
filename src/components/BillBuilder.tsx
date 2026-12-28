@@ -4,13 +4,16 @@ import {
   Trash2,
   Printer,
   Save,
-  Copy,
   FilePlus,
   Check,
   Search,
   Eye,
   Edit3,
   TrendingUp,
+  Share2,
+  Download,
+  MessageCircle,
+  X,
 } from 'lucide-react';
 import type {
   BillLineItem,
@@ -25,10 +28,10 @@ import type {
 import {
   calculateBillTotals,
   formatCurrency,
-  generateWhatsAppSummary,
   uid,
 } from '../utils/format';
 import { InvoicePreview } from './InvoicePreview';
+import { generateInvoicePdfFile } from '../utils/invoicePdf';
 
 interface BillBuilderProps {
   bill: CustomerBill;
@@ -67,7 +70,9 @@ export const BillBuilder: React.FC<BillBuilderProps> = ({
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
   const [gearSearch, setGearSearch] = useState('');
   const [savedToast, setSavedToast] = useState(false);
-  const [copiedToast, setCopiedToast] = useState(false);
+  const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
   const sym = profile.currencySymbol || '₹';
   const totals = useMemo(() => calculateBillTotals(bill), [bill]);
@@ -161,15 +166,62 @@ export const BillBuilder: React.FC<BillBuilderProps> = ({
     window.print();
   };
 
-  const handleCopyWhatsApp = async () => {
-    const text = generateWhatsAppSummary(bill, profile);
+  const getCleanPhone = () => {
+    const digits = (bill.customerPhone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    // If 10-digit Indian number without country code, prefix 91
+    return digits.length === 10 ? `91${digits}` : digits;
+  };
+
+  const handleOpenWhatsAppChat = (alsoDownloadPdf: boolean) => {
+    if (alsoDownloadPdf) {
+      handleDownloadPdf();
+    }
+    const phone = getCleanPhone();
+    const url = phone ? `https://wa.me/${phone}` : `https://wa.me/`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleDownloadPdf = () => {
+    setSharingBusy(true);
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedToast(true);
-      setTimeout(() => setCopiedToast(false), 2200);
+      const file = generateInvoicePdfFile(bill, profile, copyMode, linkedLabour, linkedExpenses);
+      const url = URL.createObjectURL(file);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      a.click();
+      URL.revokeObjectURL(url);
+      return file.name;
+    } finally {
+      setSharingBusy(false);
+    }
+  };
+
+  const handleDirectSharePdf = async () => {
+    setSharingBusy(true);
+    setPdfNotice(null);
+    try {
+      const file = generateInvoicePdfFile(bill, profile, copyMode, linkedLabour, linkedExpenses);
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `${profile.businessName} - ${bill.invoiceNumber}`,
+          files: [file],
+        });
+      } else {
+        const fileName = handleDownloadPdf();
+        setPdfNotice(
+          `Saved "${fileName}" to your Downloads folder. Your desktop browser cannot auto-attach PDFs into WhatsApp Web — drag or attach the downloaded PDF into the WhatsApp chat.`
+        );
+        const phone = getCleanPhone();
+        const url = phone ? `https://wa.me/${phone}` : `https://wa.me/`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
     } catch {
-      // Fallback
-      alert(text);
+      // User cancelled share sheet
+    } finally {
+      setSharingBusy(false);
     }
   };
 
@@ -214,11 +266,14 @@ export const BillBuilder: React.FC<BillBuilderProps> = ({
           </button>
 
           <button
-            onClick={handleCopyWhatsApp}
-            className="px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold flex items-center gap-1.5"
+            onClick={() => {
+              setPdfNotice(null);
+              setShowWhatsAppModal(true);
+            }}
+            className="px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm"
           >
-            {copiedToast ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copiedToast ? 'Copied!' : 'WhatsApp Text'}
+            <Share2 className="w-4 h-4" />
+            Share WhatsApp
           </button>
 
           <button
@@ -240,7 +295,7 @@ export const BillBuilder: React.FC<BillBuilderProps> = ({
       </div>
 
       {/* Main Split Layout */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start print-layout-reset">
         {/* LEFT: Bill Editor Form */}
         <div
           className={`no-print xl:col-span-6 space-y-4 ${
@@ -641,7 +696,7 @@ export const BillBuilder: React.FC<BillBuilderProps> = ({
 
         {/* RIGHT: Live Printable Invoice Preview */}
         <div
-          className={`xl:col-span-6 space-y-3 ${
+          className={`xl:col-span-6 space-y-3 print:block print-layout-reset ${
             mobileView === 'edit' ? 'hidden xl:block' : 'block'
           }`}
         >
@@ -684,6 +739,84 @@ export const BillBuilder: React.FC<BillBuilderProps> = ({
           />
         </div>
       </div>
+
+      {/* Share on WhatsApp Modal */}
+      {showWhatsAppModal && (
+        <div className="no-print fixed inset-0 bg-slate-950/55 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xl max-w-md w-full p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-emerald-700 font-bold text-base">
+                <MessageCircle className="w-5 h-5" />
+                <span>Share Bill on WhatsApp</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWhatsAppModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1">
+              <div>
+                <span className="font-semibold text-slate-800">Bill:</span> {bill.invoiceNumber} (
+                {copyMode === 'self' ? 'Self Copy' : 'Customer Copy'})
+              </div>
+              <div>
+                <span className="font-semibold text-slate-800">Customer:</span>{' '}
+                {bill.customerName || 'Not specified'}
+                {bill.customerPhone ? ` • ${bill.customerPhone}` : ' (No phone — will let you pick contact)'}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={sharingBusy}
+                onClick={handleDirectSharePdf}
+                className="w-full px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-60"
+              >
+                <Share2 className="w-4 h-4" />
+                Share PDF Directly in WhatsApp
+              </button>
+
+              <button
+                type="button"
+                disabled={sharingBusy}
+                onClick={() => handleOpenWhatsAppChat(true)}
+                className="w-full px-4 py-2.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Download PDF &amp; Open WhatsApp Chat
+              </button>
+
+              <button
+                type="button"
+                disabled={sharingBusy}
+                onClick={handleDownloadPdf}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Save PDF Copy Only
+              </button>
+            </div>
+
+            {pdfNotice && (
+              <div className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3 leading-snug">
+                {pdfNotice}
+              </div>
+            )}
+
+            <p className="text-[11px] text-slate-400 leading-snug">
+              On mobile &amp; supported browsers, &ldquo;Share PDF Directly in WhatsApp&rdquo;
+              attaches the PDF file straight into WhatsApp. On desktop browsers where direct file
+              sharing isn&apos;t supported by WhatsApp Web, it downloads the PDF and opens the
+              customer&apos;s chat (with no text) so you can drop the PDF in.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
